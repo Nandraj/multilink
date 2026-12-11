@@ -1,0 +1,22 @@
+# build output
+/multilink
+/multilink.exe
+/multilink-*
+/dist/
+*.exe
+*.test
+*.out
+
+# downloads in progress / test files
+*.part
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+
+# local tooling
+.codegraph/
+.claude/

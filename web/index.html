@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>multilink</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#262a34;--fg:#e8eaf0;--mut:#8b93a5;--acc:#4f8cff;--ok:#38c172;--bad:#ef5b5b}
+@media(prefers-color-scheme:light){:root{--bg:#f4f5f8;--card:#fff;--line:#e2e5ec;--fg:#161a22;--mut:#667085}}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:920px;margin:0 auto;padding:24px 16px}
+h1{font-size:18px;margin:0 0 16px;display:flex;justify-content:space-between;align-items:baseline}
+h1 small{color:var(--mut);font-weight:400;font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.total{display:flex;align-items:center;gap:24px}
+.big{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums}.lbl{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+svg{flex:1;height:60px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.if{border:1px solid var(--line);border-radius:10px;padding:12px;transition:opacity .2s}.if.off{opacity:.45}
+.if .top{display:flex;justify-content:space-between;align-items:center}
+.badge{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--line);color:var(--mut)}
+.spd{font-size:22px;font-weight:600;margin:8px 0 4px;font-variant-numeric:tabular-nums}
+.sub{color:var(--mut);font-size:12px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--acc);transition:width .4s}
+.sw{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;cursor:pointer;border:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:var(--ok)}.sw.on::after{left:16px}
+form{display:flex;gap:8px}input{flex:1;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit}
+button.p{padding:10px 18px;border:0;border-radius:8px;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
+.dl{padding:12px 0;border-top:1px solid var(--line)}.dl:first-child{border:0}
+.dl .row{display:flex;justify-content:space-between;gap:12px}.name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--line);margin:8px 0}.seg i{display:block;height:100%}
+a.x{color:var(--bad);cursor:pointer;font-size:12px}.err{color:var(--bad)}.empty{color:var(--mut);padding:8px 0}
+.chips{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut)}.chips b{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+</style></head><body><main>
+<h1>multilink <small id="dir"></small></h1>
+<div class="card total"><div><div class="lbl">Total speed</div><div class="big" id="total">0 B/s</div></div>
+<svg id="spark" viewBox="0 0 300 60" preserveAspectRatio="none"><polyline id="line" fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>
+<div class="card"><div class="lbl" style="margin-bottom:10px">Connections</div><div class="grid" id="ifs"></div></div>
+<div class="card" id="px" style="display:none"><div class="lbl">Use with any app (browser, video player, Ollama, ...)</div><div class="sub" style="margin-top:6px">Point the app's proxy at <b id="pxa"></b> (SOCKS5 or HTTP). Each new connection the app opens is sent over a different link, so streaming and multi-connection downloads use all of them.</div></div>
+<div class="card"><form id="f"><input id="u" placeholder="Paste a download link (http/https) and press Enter" autofocus><button class="p">Download</button></form><div class="err" id="e" style="margin-top:8px"></div></div>
+<div class="card"><div class="lbl" style="margin-bottom:6px">Downloads</div><div id="dls"><div class="empty">Nothing yet.</div></div></div>
+</main><script>
+const COLORS=['#4f8cff','#38c172','#f2a93b','#c06cf0','#ef5b5b','#2cc4c4'];
+const hist=Array(60).fill(0);
+const fmt=n=>{const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(n<10&&i?2:n<100&&i?1:0)+' '+u[i]};
+const sp=n=>fmt(n)+'/s';
+const col={};const colorOf=n=>col[n]??=COLORS[Object.keys(col).length%COLORS.length];
+const eta=(d)=>d.speed>1&&d.size>0?Math.ceil((d.size-d.done)/d.speed)+'s left':'';
+async function tick(){
+ try{
+  const s=await (await fetch('/api/state')).json();
+  if(s.proxy){px.style.display='';pxa.textContent=s.proxy}
+  document.getElementById('dir').textContent='saving to '+s.dir;
+  document.getElementById('total').textContent=sp(s.total);
+  hist.push(s.total);hist.shift();
+  const mx=Math.max(...hist,1);
+  document.getElementById('line').setAttribute('points',hist.map((v,i)=>`${i*300/59},${58-v/mx*54}`).join(' '));
+  const tot=Math.max(s.total,1);
+  document.getElementById('ifs').innerHTML=s.ifaces.length?s.ifaces.map(i=>`<div class="if ${i.enabled?'':'off'}">
+   <div class="top"><b><span style="color:${colorOf(i.name)}">●</span> ${i.label}</b><button class="sw ${i.enabled?'on':''}" onclick="tog('${i.name}')"></button></div>
+   <div class="spd">${sp(i.speed)}</div><div class="bar"><i style="width:${i.speed/tot*100}%;background:${colorOf(i.name)}"></i></div>
+   <div class="sub"><span class="badge">${i.kind}</span> ${i.name} · ${i.ip}</div><div class="sub" style="margin-top:4px">${i.conns} open conns · ${fmt(i.bytes)} total</div></div>`).join(''):'<div class="empty">No active connections found.</div>';
+  if(s.downloads.length)document.getElementById('dls').innerHTML=s.downloads.map(d=>{
+   const pct=d.size>0?d.done/d.size*100:0,run=d.status=='downloading'||d.status=='probing';
+   const seg=Object.entries(d.perIface).map(([n,b])=>`<i style="width:${d.size>0?b/d.size*100:0}%;background:${colorOf(n)}" title="${n}"></i>`).join('');
+   const chips=Object.entries(d.perIface).map(([n,b])=>`<span><b style="background:${colorOf(n)}"></b>${n} ${fmt(b)}</span>`).join('');
+   return `<div class="dl"><div class="row"><div class="name">${d.name||d.url}</div><div>${run?`<a class="x" onclick="cancel(${d.id})">cancel</a>`:''}</div></div>
+   <div class="seg">${seg}</div><div class="row sub"><span>${d.status=='error'?`<span class="err">${d.error}</span>`:d.status} ${d.size>0?fmt(d.done)+' / '+fmt(d.size)+' ('+pct.toFixed(1)+'%)':fmt(d.done)}${d.ranges?'':' · single stream'}</span><span>${run?sp(d.speed)+' '+eta(d):d.elapsed.toFixed(1)+'s'}</span></div><div class="chips" style="margin-top:6px">${chips}</div></div>`}).join('');
+ }catch(e){}
+}
+const post=(u)=>fetch(u,{method:'POST'});
+const tog=n=>post('/api/toggle?name='+encodeURIComponent(n));
+const cancel=id=>post('/api/cancel?id='+id);
+document.getElementById('f').onsubmit=async e=>{e.preventDefault();const u=document.getElementById('u');
+ const r=await fetch('/api/add',{method:'POST',body:JSON.stringify({URL:u.value})});
+ document.getElementById('e').textContent=r.ok?'':await r.text();if(r.ok)u.value=''};
+setInterval(tick,500);tick();
+</script></body></html>
